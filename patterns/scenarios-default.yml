@@ -1,0 +1,123 @@
+# Business-logic scenarios.
+#
+# A scenario is a list of steps. Each step makes one request and states what the
+# application should do. If an expectation fails, that failure becomes a finding
+# with the steps that led to it, so the report shows the flow, not just a line.
+#
+# Placeholders: {{base}} {{host}} {{nonce}} {{acct.username}} {{acct.password}}
+#               {{acct2.username}} {{acct2.password}} plus anything extracted.
+#
+# expect keys: status, status_in, contains, not_contains, header, json, max_ms,
+#              redirect_to
+# extract keys: {var: {from: body|json|header|url, regex|path|header, group}}
+scenarios:
+  - id: negative-quantity
+    title: "Cart accepts a negative quantity"
+    enabled: false
+    requires_accounts: true
+    severity: medium
+    asvs: ["V2.2.1"]
+    description: >
+      Adding an item with a negative quantity was accepted, so the basket total
+      moved in the customer's favour.
+    impact: >
+      Repeated negative lines can reduce an order total and, in some builds,
+      produce a credit at checkout.
+    remediation: >
+      Validate quantity server-side to a positive integer with an upper bound.
+    steps:
+      - name: login
+        request:
+          method: POST
+          url: "{{base}}/login"
+          form: {email: "{{acct.username}}", password: "{{acct.password}}"}
+        expect: {status_in: [200, 302]}
+      - name: add-negative
+        request:
+          method: POST
+          url: "{{base}}/cart/add"
+          form: {sku: "TEST-SKU", qty: "-2"}
+      - name: inspect-cart
+        request:
+          method: GET
+          url: "{{base}}/cart"
+        expect:
+          not_contains: "-2"
+
+  - id: password-change-no-current
+    title: "Password can be changed without the current password"
+    enabled: false
+    requires_accounts: true
+    severity: medium
+    asvs: ["V6.2.3"]
+    description: >
+      The password-change endpoint accepted a new password without the existing
+      one, so a hijacked session can lock the real owner out.
+    impact: "A stolen session becomes permanent ownership of the account."
+    remediation: "Require the current password, and re-authenticate for sensitive changes."
+    steps:
+      - name: login
+        request:
+          method: POST
+          url: "{{base}}/login"
+          form: {email: "{{acct.username}}", password: "{{acct.password}}"}
+        expect: {status_in: [200, 302]}
+      - name: change
+        request:
+          method: POST
+          url: "{{base}}/account/password"
+          form: {new_password: "NewPass-{{nonce}}-Aa1"}
+        expect:
+          not_contains: "current password"
+
+  - id: logout-invalidation
+    title: "Session still valid after logout"
+    enabled: false
+    requires_accounts: true
+    severity: medium
+    asvs: ["V7.4.1"]
+    description: >
+      Replaying the session cookie after logout still returned authenticated
+      content, so a captured cookie outlives the logout.
+    impact: "Logout gives false assurance on shared or lost devices."
+    remediation: "Destroy the server-side session on logout and expire the cookie."
+    steps:
+      - name: login
+        request:
+          method: POST
+          url: "{{base}}/login"
+          form: {email: "{{acct.username}}", password: "{{acct.password}}"}
+        expect: {status_in: [200, 302]}
+      - name: logout
+        request: {method: GET, url: "{{base}}/logout"}
+      - name: replay
+        request: {method: GET, url: "{{base}}/account"}
+        expect:
+          status_in: [302, 401, 403]
+
+  - id: mass-assignment
+    title: "Registration accepts fields it should not"
+    enabled: false
+    severity: high
+    asvs: ["V15.3.3"]
+    description: >
+      Sending an extra field in the registration body changed a value the form
+      never exposes, so the model is bound without an allowlist.
+    impact: "A customer can set their own role, tenant or credit limit."
+    remediation: "Bind to an explicit allowlist of fields and validate enumerated values."
+    steps:
+      - name: register
+        request:
+          method: POST
+          url: "{{base}}/register"
+          form:
+            email: "probe-{{nonce}}@example.invalid"
+            password: "Probe-{{nonce}}-Aa1"
+            role: "admin"
+        expect: {status_in: [200, 201, 302]}
+      - name: check
+        request:
+          method: GET
+          url: "{{base}}/account"
+        expect:
+          not_contains: "Administrator"

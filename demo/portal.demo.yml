@@ -1,0 +1,77 @@
+# Demo engagement: the bundled vulnerable portal.
+engagement:
+  client: "Ironbark Supplies (demo)"
+  reference: "PA-DEMO"
+  auditor: "Ironbark"
+  asvs_level: 2
+  scope_note: "Local demo portal; HTTP only, so TLS and DNS phases are switched off."
+
+target:
+  base_url: "http://127.0.0.1:8765"
+  allowed_hosts: ["127.0.0.1"]
+  max_pages: 40
+  request_delay: 0.0
+  timeout: 10
+  user_agent: "portal-audit/1.0 (demo run)"
+  max_js_files: 10
+
+accounts:
+  primary:
+    name: "alice"
+    username: "alice@example.com"
+    password: "alice-pass-1"
+    login_url: "/login"
+    username_field: "email"
+    password_field: "password"
+    success_marker: "Log out"
+  secondary:
+    name: "bob"
+    username: "bob@example.com"
+    password: "bob-pass-1"
+    login_url: "/login"
+    username_field: "email"
+    password_field: "password"
+    success_marker: "Log out"
+  discovery_pages: ["/orders", "/account"]
+  privileged_paths: ["/admin"]
+
+object_patterns:
+  - name: "order"
+    pattern: "/orders/{id}"
+    discover_regex: "/orders/(\\d+)"
+
+phases:
+  web: true
+  tls: false
+  dns: false
+  assets: true
+  logic: true
+  authz: true
+  external: true
+
+external:
+  nuclei:
+    enabled: true
+    severity: "info,low,medium,high,critical"
+    templates: "http/misconfiguration/"
+    rate_limit: 80
+    timeout: 600
+  wapiti:
+    enabled: true
+    level: 1
+    timeout: 600
+  testssl:
+    enabled: false
+  ffuf:
+    enabled: false
+
+logic:
+  scenarios: "patterns/scenarios-demo.yml"
+  rate_limit:
+    samples: 12
+  enumeration:
+    samples: 4
+    valid_username: "alice@example.com"
+    invalid_username: "nobody-{{nonce}}@example.invalid"
+
+suppressions: "patterns/suppressions.yml"

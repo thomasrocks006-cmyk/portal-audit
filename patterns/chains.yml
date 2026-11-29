@@ -1,0 +1,138 @@
+# Chained-consequence rules.
+#
+# Each rule names the findings it needs. `requires` accepts:
+#   CHECK-ID          exact check
+#   tag:logic         any finding carrying that tag
+#   severity:high     any finding of that severity
+#   re:^TLS-          regex over the check id
+# When every selector matches at least one finding, the chain is reported with
+# the escalated severity and the numbered story below. {CHECK-ID} placeholders
+# are replaced with the matching finding's title and URL.
+chains:
+  - id: CHAIN-CREDENTIAL-PATH
+    title: "Exposed credential plus an unthrottled, enumerable login"
+    requires: [SEC-JS-SECRET, RATE-LIMIT, ENUM-LOGIN]
+    escalate: critical
+    narrative: >
+      A secret is readable in the browser bundle, the login endpoint answers an
+      unlimited number of guesses, and the login response confirms which accounts
+      exist. Together these are not three medium findings: they are one working
+      path from anonymous visitor to authenticated session.
+    steps:
+      - "Read the bundle served to every visitor and take the value from {SEC-JS-SECRET}."
+      - "Use {ENUM-LOGIN} to build a list of real staff addresses instead of guessing them."
+      - "Test the list against the login at full speed, because {RATE-LIMIT} shows no throttle."
+      - "Any account that reuses that credential, or that the key unlocks directly, is now the attacker's."
+
+  - id: CHAIN-DATA-BLEED
+    title: "Object identifiers leak between customers and are guessable"
+    requires: [AUTHZ-IDOR, ENUM-LOGIN]
+    escalate: high
+    narrative: >
+      Sequential identifiers plus a missing ownership check means the order,
+      invoice and document history of the whole customer base is enumerable by
+      walking numbers. The enumeration finding on login supplies the customer
+      list that makes the walk targeted rather than random.
+    steps:
+      - "{AUTHZ-IDOR} shows a second account reading the first account's objects."
+      - "Identifiers are sequential, so the set is walkable end to end."
+      - "Invoices and orders disclose names, addresses, spend and product mix."
+      - "The same pattern usually applies to writes: check every PUT and DELETE on the same id."
+
+  - id: CHAIN-ORIGIN-TRUST
+    title: "API trusts any origin while the bundle carries keys"
+    requires: [CORS-WILDCARD-CREDS, SEC-JS-SECRET]
+    escalate: high
+    narrative: >
+      The API reflects any Origin and allows credentials, so a page on any domain
+      can read authenticated responses for a logged-in user. The exposed key in
+      the bundle widens the same problem to unauthenticated data.
+    steps:
+      - "Stand up a page on any domain and call the API with credentials from {CORS-WILDCARD-CREDS}."
+      - "The browser attaches the session cookie and returns the JSON to the attacker's page."
+      - "Read profile, orders and any other endpoint that shares the policy."
+      - "{SEC-JS-SECRET} also hands over whatever the key itself unlocks."
+
+  - id: CHAIN-SESSION-THEFT
+    title: "Script-injection surface plus a session cookie scripts can read"
+    requires: [CK-HTTPONLY, HDR-CSP]
+    escalate: medium
+    narrative: >
+      The session cookie has no HttpOnly flag and no CSP constrains script
+      sources, so a single injected script in the page, a tag-manager rule or a
+      compromised third-party bundle can read the session and post it elsewhere.
+    steps:
+      - "{CK-HTTPONLY} means document.cookie returns the session identifier."
+      - "{HDR-CSP} means nothing limits which script origins may execute."
+      - "One injected script exfiltrates the session to an attacker host."
+      - "The attacker replays the cookie and is the user, without a password."
+
+  - id: CHAIN-SUPPLY-CHAIN
+    title: "Old client library on a page with no script policy"
+    requires: [LIB-RETIRE, HDR-CSP]
+    escalate: high
+    narrative: >
+      A library below its last security release is served to every visitor, and
+      no CSP narrows what an injected payload can do. Published exploits work
+      without any new research.
+    steps:
+      - "{LIB-RETIRE} names the version and the release that fixed it."
+      - "Known payloads run in the context of the portal."
+      - "{HDR-CSP} removes the browser-level limit on what they can reach."
+      - "Upgrade the library first; the policy second."
+
+  - id: CHAIN-PRIVILEGE-LADDER
+    title: "A standard account reaches staff functions and other customers' data"
+    requires: [AUTHZ-VERTICAL, AUTHZ-IDOR]
+    escalate: critical
+    narrative: >
+      Function-level and object-level authorisation are both missing. One standard
+      account therefore reaches administrative functions, and from there the full
+      data set, without any escalation step.
+    steps:
+      - "{AUTHZ-VERTICAL} shows a standard account loading an administrative path."
+      - "Administrative screens usually expose user lists, exports and pricing."
+      - "{AUTHZ-IDOR} shows the same account reading objects by identifier."
+      - "The privilege boundary is presentational, not enforced."
+
+  - id: CHAIN-CONFIG-EXPOSURE
+    title: "Configuration and interface documentation exposed together"
+    requires: [PATH-SENSITIVE, "re:API-SPEC"]
+    escalate: high
+    narrative: >
+      A configuration or environment file sits on the web root and the API
+      specification is published. The first supplies credentials, the second
+      supplies every endpoint that accepts them.
+    steps:
+      - "{PATH-SENSITIVE} returns a file that was never meant to be fetched."
+      - "The document lists credentials, hostnames and feature flags."
+      - "The published specification names every endpoint and parameter."
+      - "The two together remove the discovery work from an attacker."
+
+  - id: CHAIN-TRANSPORT
+    title: "Legacy TLS with no transport security policy"
+    requires: [TLS-PROTO, HDR-HSTS]
+    escalate: medium
+    narrative: >
+      The server still negotiates deprecated TLS versions and sends no HSTS
+      header, so a client can be held on a weaker channel and a first request can
+      travel over plain HTTP.
+    steps:
+      - "{TLS-PROTO} lists the accepted protocol versions."
+      - "{HDR-HSTS} means nothing forces the browser to stay on HTTPS."
+      - "A network attacker downgrades the first request and captures cookies."
+      - "Raise the TLS floor to 1.2 and send HSTS with a one-year max-age."
+
+  - id: CHAIN-EMAIL-TRUST
+    title: "Spoofable sending domain feeding a password-reset flow"
+    requires: [DNS-SPF, DNS-DMARC]
+    escalate: medium
+    narrative: >
+      The domain does not publish a hard SPF policy and does not enforce DMARC, so
+      mail claiming to be from the portal lands in inboxes. Customers and staff
+      cannot tell a real password-reset message from a crafted one.
+    steps:
+      - "{DNS-SPF} shows the sending policy is missing or soft."
+      - "{DNS-DMARC} shows no enforcement and no reporting."
+      - "A crafted reset or invoice message passes the eye test."
+      - "Publish -all, move DMARC to quarantine, then reject."

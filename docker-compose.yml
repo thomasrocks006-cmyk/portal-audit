@@ -1,0 +1,32 @@
+# Audit container, plus DefectDojo for the finding register.
+#   docker compose run --rm audit run --config /work/portal.yml
+services:
+  audit:
+    build: .
+    volumes:
+      - ./runs:/app/runs
+      - ./patterns:/app/patterns
+      - ./:/work:ro
+    working_dir: /app
+    command: ["run", "--config", "/work/portal.yml"]
+    network_mode: host          # so 127.0.0.1 targets on the host are reachable
+
+  # Optional register and report pair; bring up with: docker compose up -d defectdojo
+  defectdojo:
+    image: defectdojo/defectdojo-django:latest
+    depends_on: [ddb]
+    environment:
+      DD_DATABASE_URL: postgresql://dojo:dojo@ddb:5432/dojo
+      DD_SECRET_KEY: change-me
+      DD_CREDENTIAL_AES_256_KEY: change-me-too
+    ports: ["8080:8080"]
+  ddb:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: dojo
+      POSTGRES_PASSWORD: dojo
+      POSTGRES_DB: dojo
+    volumes: ["ddb:/var/lib/postgresql/data"]
+
+volumes:
+  ddb:

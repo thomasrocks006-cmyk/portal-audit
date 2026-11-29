@@ -1,0 +1,3 @@
+pyyaml>=6.0
+# optional scanner; install into .venv-tools, not the system interpreter
+# wapiti3>=3.3.5

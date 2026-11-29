@@ -1,0 +1,36 @@
+# Demo scenarios: the flows the demo portal gets wrong on purpose.
+scenarios:
+  - id: negative-quantity
+    title: "Cart accepts a negative quantity"
+    enabled: true
+    requires_accounts: true
+    severity: medium
+    asvs: ["V2.2.1"]
+    description: >
+      A cart line was added with qty=-2 and the cart accepted it without
+      validation, so the line total moves in the customer's favour.
+    impact: >
+      Negative lines can be stacked to discount an order below cost, and in some
+      builds to push the total below zero at checkout.
+    remediation: >
+      Validate quantity server-side as a positive integer with an upper bound,
+      and reject anything else with a 4xx.
+    steps:
+      - name: login
+        request:
+          method: POST
+          url: "{{base}}/login"
+          form: {email: "{{acct.username}}", password: "{{acct.password}}"}
+        expect: {status: 200, contains: "Log out"}
+      - name: add-negative-line
+        request:
+          method: POST
+          url: "{{base}}/cart/add"
+          form: {sku: "HARNESS-01", qty: "-2"}
+        expect: {status_in: [200, 302]}
+      - name: read-cart
+        request:
+          method: GET
+          url: "{{base}}/cart"
+        expect:
+          not_contains: "-2"

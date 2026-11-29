@@ -1,0 +1,16 @@
+# Accepted findings. Each entry suppresses a check (optionally only on matching
+# URLs) and must state why, so the report can show an auditable decision.
+#
+# suppressions:
+#   - check: HDR-BANNER
+#     url: "*"
+#     status: accepted
+#     reason: "Hosting platform controls the Server header; contractually fixed."
+#     owner: "Platform"
+#     until: "2027-06-30"
+#
+#   - check: FORM-CSRF
+#     url: "*/api/*"
+#     status: false-positive
+#     reason: "Token is sent in the X-CSRF-Token header, not a hidden field."
+suppressions: []

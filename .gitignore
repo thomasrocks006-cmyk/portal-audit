@@ -1,0 +1,9 @@
+runs/
+.venv-tools/
+__pycache__/
+*.pyc
+bin/nuclei
+bin/ffuf
+bin/subfinder
+bin/osv-scanner
+bin/testssl/
