@@ -7,7 +7,7 @@ import shutil
 import time
 from urllib.parse import urljoin
 
-from . import (analytics, asvs, authz, chains, checks_assets, checks_dns, checks_tls,
+from . import (access, analytics, asvs, authz, chains, checks_assets, checks_dns, checks_tls,
                checks_web, logic, report, runners, triage, util, verify)
 from .catalog import CHECKS
 from .config import Config
@@ -134,11 +134,22 @@ def run_audit(cfg: Config, out: str, only=None, logger=None) -> dict:
         checks_run.update(checks_for(phase))
     coverage = asvs.coverage(ctx, triaged["issues"], checks_run)
 
+    # --------------------------------------------------------------- access model
+    acc_catalog = access.load_catalog(cfg.resolved("patterns/access.yml"))
+    ver_by_check = {}
+    for issue in triaged["issues"]:
+        if issue.findings:
+            ver_by_check[issue.check] = verification.get(issue.findings[0].id)
+    access_model = access.build(
+        triaged["issues"], built, cfg.describe(), acc_catalog,
+        cfg.data.get("access") or {}, verification=ver_by_check,
+    ) if acc_catalog.get("points") else None
+
     # ---------------------------------------------------------------- analytics
     stats = analytics.compute(ctx, triaged["issues"], built, coverage, ctx.timings)
 
     # ---------------------------------------------------------------- report
-    paths = report.write_all(ctx, triaged, built, coverage, stats, verification)
+    paths = report.write_all(ctx, triaged, built, coverage, stats, verification, access_model)
     run_meta = {
         "generated": util.utc_now(),
         "engagement": cfg.describe(),
@@ -147,6 +158,7 @@ def run_audit(cfg: Config, out: str, only=None, logger=None) -> dict:
         "skipped": ctx.skipped,
         "stats": stats,
         "report": paths,
+        "access": (access_model or {}).get("headline"),
     }
     with open(os.path.join(out, "run.json"), "w") as handle:
         json.dump(run_meta, handle, indent=2, ensure_ascii=False)
@@ -158,5 +170,6 @@ def run_audit(cfg: Config, out: str, only=None, logger=None) -> dict:
         "stats": stats,
         "verification": verification,
         "report": paths,
+        "access": access_model,
         "run": run_meta,
     }

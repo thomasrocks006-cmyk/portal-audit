@@ -1,0 +1,218 @@
+# Access model: pressure points and breach economics.
+#
+# The audit says what is broken. This file says what it would cost an outsider
+# to walk in, where they would go first, how likely each step is, and whether
+# anyone would notice. It is a prior, not an invoice: probabilities are derived
+# from finding severity, confidence and reproduction, then adjusted by the
+# operator's own knowledge in the engagement file (access: block).
+#
+# selectors accept the same forms as patterns/chains.yml:
+#   CHECK-ID, tag:logic, severity:high, re:^TLS-
+#
+# minutes  = skilled minutes per attempt at this pressure point
+# requests = network requests per attempt (proxy traffic estimate)
+# detection= probability this attempt leaves a signal someone reads
+# reward   = what success at this point is worth (0-100) and its name
+
+version: 1
+
+actor:
+  label: "competent external analyst, no insider knowledge"
+  hourly_rate_usd: 60
+  proxy_usd_per_gb: 1.0
+  request_bytes: 25000
+
+# Chain overrides: when a chain forms, its final reward is the prize.
+chains:
+  CHAIN-CREDENTIAL-PATH: {tier: "authenticated session", value: 55}
+  CHAIN-DATA-BLEED: {tier: "whole customer base readable", value: 70}
+  CHAIN-ORIGIN-TRUST: {tier: "authenticated data exfiltration from any origin", value: 60}
+  CHAIN-SESSION-THEFT: {tier: "session takeover", value: 50}
+  CHAIN-SUPPLY-CHAIN: {tier: "client-side compromise of every visitor", value: 40}
+  CHAIN-PRIVILEGE-LADDER: {tier: "administrative control", value: 85}
+  CHAIN-CONFIG-EXPOSURE: {tier: "internal configuration and specifications", value: 45}
+  CHAIN-TRANSPORT: {tier: "traffic interception", value: 30}
+  CHAIN-EMAIL-TRUST: {tier: "email impersonation of the domain", value: 50}
+
+points:
+  - id: AP-CREDS
+    family: credential
+    entry: false
+    title: "A secret is readable in what is served to the browser"
+    surface: "client bundle / public JavaScript"
+    selectors: [SEC-JS-SECRET, SEC-ENTROPY]
+    minutes: 15
+    requests: 30
+    detection: 0.05
+    reward: {tier: "credential or key in hand", value: 40}
+    step: "Read the bundle every visitor receives and take the secret out of it."
+    counter: "Move the value server-side, scope the key, rotate it."
+
+  - id: AP-ENUM
+    family: credential
+    entry: false
+    title: "The login confirms which accounts exist"
+    surface: "login / password reset"
+    selectors: [ENUM-LOGIN]
+    minutes: 15
+    requests: 20
+    detection: 0.1
+    reward: {tier: "list of real staff or customer accounts", value: 25}
+    step: "Ask the login and reset pages which addresses are real, and build the list."
+    counter: "One identical response for known and unknown accounts."
+
+  - id: AP-RATE
+    family: credential
+    entry: false
+    title: "Authentication answers unlimited guesses"
+    surface: "login endpoint"
+    selectors: [RATE-LIMIT]
+    minutes: 30
+    requests: 60
+    detection: 0.35
+    reward: {tier: "unlimited credential testing", value: 35}
+    step: "Test the harvested or guessed list at full speed because nothing throttles it."
+    counter: "Per-account and per-IP throttles, lockout, bot signal."
+
+  - id: AP-SESSION
+    family: session
+    entry: true
+    title: "Session handling can be read, reused or fixed"
+    surface: "cookies / session lifecycle"
+    selectors: [CK-SECURE, CK-HTTPONLY, CK-SAMESITE, CK-PREFIX, LOGIC-SESSION-FIXATION]
+    minutes: 25
+    requests: 40
+    detection: 0.1
+    reward: {tier: "session takeover", value: 50}
+    step: "Take the session value from script, a cross-site request or a fixed identifier."
+    counter: "HttpOnly, Secure, SameSite, rotate on login."
+
+  - id: AP-CSRF
+    family: session
+    entry: true
+    title: "State-changing requests are accepted from another site"
+    surface: "forms / write endpoints"
+    selectors: [FORM-CSRF, CORS-REFLECT, CORS-WILDCARD-CREDS]
+    minutes: 20
+    requests: 25
+    detection: 0.05
+    reward: {tier: "actions taken as the signed-in user", value: 45}
+    step: "Get a signed-in user to a page we control and post the action they would not."
+    counter: "Per-session CSRF tokens, an explicit origin allow-list."
+
+  - id: AP-IDOR
+    family: authorisation
+    entry: true
+    title: "Object identifiers are readable across accounts"
+    surface: "records, invoices, documents, orders"
+    selectors: [AUTHZ-IDOR]
+    minutes: 30
+    requests: 150
+    detection: 0.1
+    reward: {tier: "other customers' records", value: 65}
+    step: "Walk the identifiers with a second account and read what is not ours."
+    counter: "Ownership check on every object, not a role check."
+
+  - id: AP-VERTICAL
+    family: authorisation
+    entry: true
+    title: "Function-level authorisation is missing"
+    surface: "staff / admin routes"
+    selectors: [AUTHZ-VERTICAL]
+    minutes: 45
+    requests: 80
+    detection: 0.15
+    reward: {tier: "staff functions with a standard account", value: 75}
+    step: "Call the staff or admin route with an ordinary account and see it answer."
+    counter: "Server-side role check per route; deny by default."
+
+  - id: AP-INJECT
+    family: injection
+    entry: true
+    title: "Input reaches an interpreter unescaped"
+    surface: "search, forms, API parameters"
+    selectors: ["re:^WAPITI-(XSS|SQL|EXEC|FILE|CRLF|BACKUP|SSRF)", "re:^NUCLEI-(?!HTTP-|COOKIES-|MISSING-|TLS-|MISCONFIG)"]
+    minutes: 25
+    requests: 40
+    detection: 0.15
+    reward: {tier: "data or code execution", value: 55}
+    step: "Send the payload the scanner says survives and increase it by hand."
+    counter: "Parameterised queries, output encoding, allow-lists."
+
+  - id: AP-FILES
+    family: exposure
+    entry: true
+    title: "Files the site did not mean to publish are reachable"
+    surface: "paths, listings, source maps, specs"
+    selectors: [PATH-SENSITIVE, DIR-LISTING, SRCMAP, API-SPEC-EXPOSED, HTML-COMMENT, ERROR-DISCLOSURE]
+    minutes: 10
+    requests: 20
+    detection: 0.02
+    reward: {tier: "internal documents, configuration, roadmap", value: 35}
+    step: "Read the paths, maps and errors that answer to anyone."
+    counter: "Deny by default, no source maps in production, generic errors."
+
+  - id: AP-LOGIC
+    family: logic
+    entry: true
+    title: "The business rules can be played against themselves"
+    surface: "cart, pricing, refunds, approval flows"
+    selectors: [LOGIC-NEGATIVE-QUANTITY, FORM-PASSWORD-GET]
+    minutes: 25
+    requests: 30
+    detection: 0.05
+    reward: {tier: "free or mispriced goods, process bypass", value: 40}
+    step: "Send the sequence the interface would not let a person send."
+    counter: "Server-side invariants, state machine checks, recompute totals."
+
+  - id: AP-EDGE
+    family: exposure
+    entry: false
+    title: "Edge configuration leaks shape and weakens the browser"
+    surface: "headers, methods, caching"
+    selectors: ["re:^HDR-", "re:^METHOD-", "re:^CACHE-"]
+    minutes: 5
+    requests: 5
+    detection: 0.0
+    reward: {tier: "map of the application and its defences", value: 15}
+    step: "Read the response headers and the advertised methods; nothing is hidden."
+    counter: "A deliberate header policy, not a plugin default."
+
+  - id: AP-TRANSPORT
+    family: transport
+    entry: false
+    title: "Transport can be downgraded or intercepted"
+    surface: "TLS configuration, redirects, mixed content"
+    selectors: ["re:^TLS-", "re:^REDIR-", "re:^MIXED-"]
+    minutes: 15
+    requests: 10
+    detection: 0.01
+    reward: {tier: "traffic interception in the right position", value: 30}
+    step: "Sit between the user and the site where the protocol allows it."
+    counter: "TLS 1.2+, HSTS, no mixed content."
+
+  - id: AP-CLIENT
+    family: supply
+    entry: false
+    title: "Third-party client code is trusted without control"
+    surface: "libraries, tags, CDN, SRI"
+    selectors: [LIB-RETIRE, TPS-SRI, JS-EVAL]
+    minutes: 20
+    requests: 15
+    detection: 0.01
+    reward: {tier: "code running in every visitor's browser", value: 35}
+    step: "Use the known-vulnerable library or the untrusted third party it loads from."
+    counter: "Pin and patch, SRI, a CSP that names the sources."
+
+  - id: AP-ORG
+    family: org
+    entry: true
+    title: "The domain can be impersonated by email"
+    surface: "DNS and mail posture"
+    selectors: [DNS-SPF, DNS-DMARC, DNS-DKIM, DNS-CAA]
+    minutes: 10
+    requests: 10
+    detection: 0.02
+    reward: {tier: "mail that looks internal", value: 50}
+    step: "Send from a look-alike or the domain itself and ask a human for the thing."
+    counter: "SPF, DKIM, DMARC at quarantine or reject."

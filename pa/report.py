@@ -4,14 +4,15 @@ from __future__ import annotations
 import json
 import os
 
+from . import access as access_mod
 from . import util
 from .report_html import render_html
 
 SEV_EMOJI = {"critical": "CRITICAL", "high": "HIGH", "medium": "MEDIUM", "low": "LOW", "info": "INFO"}
 
 
-def write_all(ctx, triaged, built_chains, coverage, stats, verification) -> dict:
-    payload = build_payload(ctx, triaged, built_chains, coverage, stats, verification)
+def write_all(ctx, triaged, built_chains, coverage, stats, verification, access_data=None) -> dict:
+    payload = build_payload(ctx, triaged, built_chains, coverage, stats, verification, access_data)
     out_dir = os.path.join(ctx.out, "report")
     os.makedirs(out_dir, exist_ok=True)
     paths = {}
@@ -27,7 +28,7 @@ def write_all(ctx, triaged, built_chains, coverage, stats, verification) -> dict
     return paths
 
 
-def build_payload(ctx, triaged, built_chains, coverage, stats, verification) -> dict:
+def build_payload(ctx, triaged, built_chains, coverage, stats, verification, access_data=None) -> dict:
     issues = triaged["issues"]
     engagement = ctx.cfg.describe()
     findings = []
@@ -62,6 +63,7 @@ def build_payload(ctx, triaged, built_chains, coverage, stats, verification) -> 
         "asvs_rows": [r for r in coverage.get("rows", []) if r["state"] in ("finding", "not_tested")],
         "suppressed": [f.to_dict() for f in triaged["suppressed"]],
         "skipped": ctx.skipped,
+        "access": access_data,
         "summary_line": summary_line(ctx, findings, built_chains, coverage),
     }
 
@@ -103,6 +105,9 @@ def markdown(payload) -> str:
     lines.append("")
     lines.append(payload["summary_line"])
     lines.append("")
+    if payload.get("access"):
+        lines.append(access_mod.markdown(payload["access"]))
+        lines.append("")
     if payload["chains"]:
         lines.append("### The paths that matter")
         for chain in payload["chains"][:5]:

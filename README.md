@@ -115,6 +115,39 @@ object_patterns:
 severity and a numbered story. Selectors: `CHECK-ID`, `tag:logic`,
 `severity:high`, `re:^TLS-`. Add rules as you learn the client's stack.
 
+## Access model — pressure points, routes in, and what a breach costs
+
+The findings say what is broken; the access model says what it would take to walk
+in. Every finding is mapped to a *pressure point* in `patterns/access.yml` (the
+bundle secret, the enumerable login, the missing object check, the unbounded
+login, the exposed file). Each point carries a per-attempt success probability
+derived from severity, confidence and reproduction, a cost per attempt (skilled
+minutes plus proxy traffic), a detection probability, and the reward at the end.
+Points join into *routes*: single weak points and the sequences `chains.yml`
+already knows.
+
+```bash
+python3 audit.py access --run runs/<dir>                  # write report/access.{md,json}
+python3 audit.py access --run runs/<dir> \
+        --sequence AP-CREDS,AP-ENUM,AP-RATE                # price an exact order of attack
+python3 audit.py compare --runs runs/portal-a --runs runs/portal-b
+```
+
+The model answers, in numbers a client can check by hand:
+
+- **Chance of entry** — combined across independent families, with the best single
+  route, its range and the point of entry named.
+- **What it costs** — expected attempts, skilled minutes and dollars, retries
+  included (`cost = sum(step_cost / P(reached))`).
+- **Whether it is noticed** — per-attempt detection for the route and the chance
+  of finishing clean (`P / (P + noticed)`).
+- **What you get** — the reward tier at the end of each route.
+- **Which portal is softer** — `compare` ranks several audited sites side by side.
+
+Probabilities are structured priors, not measured attack rates; the engagement
+file can override the actor (`access: {hourly_rate_usd: 90}`) and any point's
+numbers. Reports get an Access model section from a normal `run`.
+
 ## Verification and triage
 
 Every deterministic finding is re-requested before it reaches the report.

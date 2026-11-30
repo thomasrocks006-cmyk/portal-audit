@@ -180,6 +180,84 @@ automated evidence {esc(asvs.get('automated_percent'))}% · manual review {esc(a
 findings against {counts.get('finding', 0)} requirements.</p>"""
 
 
+def _pct(value) -> str:
+    return f"{round((value or 0) * 100)}%"
+
+
+def _money(value) -> str:
+    if value is None:
+        return "—"
+    return f"${value:,.2f}" if value < 10 else f"${value:,.0f}"
+
+
+def _chance_colour(p) -> str:
+    if p >= 0.85:
+        return "var(--crit)"
+    if p >= 0.65:
+        return "var(--high)"
+    if p >= 0.45:
+        return "var(--med)"
+    return "var(--ok)"
+
+
+def access_block(model) -> str:
+    if not model:
+        return '<p class="quiet">No access model was built for this run.</p>'
+    h = model["headline"]
+    best = h.get("best_route") or {}
+    clean = h.get("clean_route") or {}
+    cheap = h.get("cheapest") or {}
+    rich = h.get("richest") or {}
+    point = h.get("entry_point") or {}
+    rows = []
+    for i, route in enumerate(model["routes"][:10], 1):
+        rows.append(
+            f"<tr><td>{i}</td><td>{esc(route['title'])}</td>"
+            f"<td style='color:{_chance_colour(route['p'])}'><b>{_pct(route['p'])}</b> "
+            f"<span class='quiet'>({_pct(route['p_low'])}–{_pct(route['p_high'])})</span></td>"
+            f"<td>{_money(route['usd'])}</td><td>{route['attempts']}</td>"
+            f"<td>{route['minutes']:.0f} min</td><td>{_pct(route['detection'])}</td>"
+            f"<td>{_pct(route['undetected'])}</td>"
+            f"<td>{esc(route['reward']['tier'])} <span class='quiet'>({route['reward']['value']})</span></td></tr>")
+    steps = ""
+    if best:
+        items = "".join(
+            f"<li><b>{esc(step['title'])}</b> — {_pct(step['p'])} chance, {_money(step['cost_usd'])}, "
+            f"{_pct(step['detection'])} detection. {esc(step['do'])}"
+            + (f" <span class='quiet'>{esc(step['url'])}</span>" if step.get('url') else "")
+            + "</li>" for step in best.get("steps", []))
+        steps = f"""
+<div class="story" style="border-left-color:{_chance_colour(best.get('p', 0))}">
+  <div class="tag">the route we would take · {esc(best.get('id'))}</div>
+  <h3>{esc(best.get('title'))}</h3>
+  <p>{esc(best.get('chain_id') and 'Findings that join into one path.' or 'One weak point, priced on its own.')}</p>
+  <ol>{items}</ol>
+  <p class="quiet">Together: {_pct(best.get('p'))} chance, {best.get('attempts')} expected attempts,
+  {_money(best.get('usd'))} and {best.get('minutes', 0):.0f} skilled minutes,
+  {_pct(best.get('detection'))} chance of being noticed, {_pct(best.get('undetected'))} of finishing
+  unnoticed, ending with {esc(best.get('reward', {}).get('tier'))}.</p>
+</div>"""
+    return f"""
+<div class="kpis">
+  <div class="kpi"><div class="n" style="color:{_chance_colour(h['entry_probability'])}">{_pct(h['entry_probability'])}</div><div class="l">chance of entry</div></div>
+  <div class="kpi"><div class="n" style="color:{_chance_colour((clean or {}).get('undetected', 0))}">{_pct((clean or {}).get('undetected', 0))}</div><div class="l">entry unseen</div></div>
+  <div class="kpi"><div class="n">{_money((cheap or {}).get('usd'))}</div><div class="l">cheapest route</div></div>
+  <div class="kpi"><div class="n">{esc((rich or {}).get('reward', {}).get('tier', '—'))}</div><div class="l">richest prize</div></div>
+  <div class="kpi"><div class="n">{best.get('attempts', '—')}</div><div class="l">expected attempts</div></div>
+</div>
+<p>{esc(point.get('title') and 'Most likely point of entry: ' + point.get('title') + '.')}
+<span class="quiet">Actor: {esc(model['actor'].get('label'))}; labour ${esc(model['actor'].get('hourly_rate_usd'))}/h,
+proxy ${esc(model['actor'].get('proxy_usd_per_gb'))}/GB. Probabilities are priors from severity, confidence
+and reproduction — not measured attack rates.</span></p>
+{steps}
+<table>
+<thead><tr><th>#</th><th>Route</th><th>Chance (range)</th><th>Cost</th><th>Attempts</th><th>Time</th>
+<th>Noticed</th><th>Clean</th><th>Reward</th></tr></thead>
+<tbody>{''.join(rows)}</tbody></table>
+<p class="quiet">Cost is expected skilled labour plus proxy traffic for the whole route, retries included.
+A route succeeds only if every step works; independent families combine into the headline chance.</p>"""
+
+
 def render_html(payload) -> str:
     e = payload["engagement"]
     s = payload["stats"]
@@ -240,6 +318,9 @@ def render_html(payload) -> str:
   <span class="quiet">{surface['pages']} pages · {surface['forms']} forms ·
   {surface['third_party_hosts']} third-party hosts · {surface['requests']} requests</span>
 </div>
+
+<h2>Access model · could someone get in?</h2>
+{access_block(payload.get("access"))}
 
 <h2>Chained consequence</h2>
 {chains_block(chains, findings)}

@@ -17,7 +17,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from pa import engine, report, runners, util  # noqa: E402
+from pa import access, engine, report, runners, util  # noqa: E402
 from pa.config import Config  # noqa: E402
 
 
@@ -65,6 +65,67 @@ def _print_result(result):
         print("  chains")
         for chain in result["chains"][:6]:
             print(f"    {chain.severity:>8}  {chain.title}")
+
+
+def _write_access(model, out_dir):
+    import os
+    os.makedirs(out_dir, exist_ok=True)
+    paths = {"json": os.path.join(out_dir, "access.json"),
+             "md": os.path.join(out_dir, "access.md")}
+    with open(paths["json"], "w") as handle:
+        json.dump(model, handle, indent=2, ensure_ascii=False)
+    with open(paths["md"], "w") as handle:
+        handle.write(access.markdown(model) + "\n")
+    return paths
+
+
+def cmd_access(args):
+    model = access.from_run(os.path.abspath(args.run), args.catalog)
+    out_dir = os.path.abspath(args.out or os.path.join(args.run, "report"))
+    paths = _write_access(model, out_dir)
+    h = model["headline"]
+    print(access.summary_line(model))
+    print()
+    print(f"  chance of entry   {round(h['entry_probability']*100)}% ({h['entry_band']})")
+    if h.get("best_route"):
+        b = h["best_route"]
+        print(f"  fastest route     {b['id']}  {round(b['p']*100)}%  ${b['usd']:,.2f}  {b['attempts']} attempts")
+    if h.get("clean_route"):
+        c = h["clean_route"]
+        print(f"  cleanest route    {c['id']}  {round(c['undetected']*100)}% unnoticed  ${c['usd']:,.2f}")
+    if h.get("richest"):
+        r = h["richest"]
+        print(f"  richest prize     {r['reward']['tier']}  {round(r['p']*100)}%  ${r['usd']:,.2f}")
+    if args.sequence:
+        ids = [x.strip() for x in args.sequence.split(",") if x.strip()]
+        by_id = {p["id"]: p for p in model["points"]}
+        route = access.sequence_route(by_id, ids)
+        print()
+        print("  operator sequence")
+        print(f"    {' -> '.join(ids)}")
+        print(f"    chance {round(route['p']*100)}%, {route['attempts']} attempts, ${route['usd']:,.2f}, "
+              f"{round(route['detection']*100)}% noticed, {round(route['undetected']*100)}% clean"
+              + (f", missing {route['missing']}" if route.get("missing") else ""))
+    print(f"\n  wrote {paths['md']}\n        {paths['json']}")
+    return 0
+
+
+def cmd_compare(args):
+    models = []
+    for run in args.runs:
+        model = access.from_run(os.path.abspath(run), args.catalog)
+        model["out"] = run
+        models.append(model)
+    text = access.compare_markdown(models)
+    out_dir = os.path.abspath(args.out or "comparisons")
+    import os
+    os.makedirs(out_dir, exist_ok=True)
+    path = os.path.join(out_dir, "compare.md")
+    with open(path, "w") as handle:
+        handle.write(text + "\n")
+    print(text)
+    print(f"  wrote {path}")
+    return 0
 
 
 def cmd_tools(args):
@@ -139,6 +200,19 @@ def main():
     p_show = sub.add_parser("show", help="summarise an existing run")
     p_show.add_argument("--run", required=True)
     p_show.set_defaults(func=cmd_show)
+
+    p_access = sub.add_parser("access", help="pressure points, routes in and breach economics for a finished run")
+    p_access.add_argument("--run", required=True)
+    p_access.add_argument("--catalog", default="patterns/access.yml")
+    p_access.add_argument("--sequence", default="", help="comma-separated point ids to price as one ordered attempt")
+    p_access.add_argument("--out", default="")
+    p_access.set_defaults(func=cmd_access)
+
+    p_compare = sub.add_parser("compare", help="rank several audited portals by ease and cost of entry")
+    p_compare.add_argument("--runs", action="append", required=True, help="run directory; repeat the flag")
+    p_compare.add_argument("--catalog", default="patterns/access.yml")
+    p_compare.add_argument("--out", default="")
+    p_compare.set_defaults(func=cmd_compare)
 
     p_demo = sub.add_parser("demo", help="audit the bundled vulnerable portal")
     p_demo.add_argument("--port", type=int, default=8765)
