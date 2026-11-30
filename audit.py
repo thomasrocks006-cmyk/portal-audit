@@ -68,7 +68,6 @@ def _print_result(result):
 
 
 def _write_access(model, out_dir):
-    import os
     os.makedirs(out_dir, exist_ok=True)
     paths = {"json": os.path.join(out_dir, "access.json"),
              "md": os.path.join(out_dir, "access.md")}
@@ -118,7 +117,6 @@ def cmd_compare(args):
         models.append(model)
     text = access.compare_markdown(models)
     out_dir = os.path.abspath(args.out or "comparisons")
-    import os
     os.makedirs(out_dir, exist_ok=True)
     path = os.path.join(out_dir, "compare.md")
     with open(path, "w") as handle:

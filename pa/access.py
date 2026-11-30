@@ -439,10 +439,10 @@ def compare_markdown(models: list) -> str:
             "base_url": (model.get("engagement") or {}).get("base_url", ""),
             "entry": h["entry_probability"],
             "band": h["entry_band"],
-            "best": best.get("title", "—"),
+            "route": cheapest.get("title", "—"),
             "best_p": best.get("p", 0),
             "usd": cheapest.get("usd"),
-            "attempts": best.get("attempts"),
+            "attempts": cheapest.get("attempts"),
             "clean": clean.get("undetected", 0),
             "reward": richest.get("reward", {}),
             "points": len(model["points"]),
@@ -453,7 +453,7 @@ def compare_markdown(models: list) -> str:
     lines.append("|---|---|---|---|---|---|---|---|---|")
     for i, row in enumerate(rows, 1):
         lines.append(f"| {i} | {row['name']} | {_pct(row['entry'])} ({row['band']}) | "
-                     f"{row['best']} | {_money(row['usd'])} | {row['attempts']} | "
+                     f"{row['route']} | {_money(row['usd'])} | {row['attempts']} | "
                      f"{_pct(row['clean'])} | {row['reward'].get('tier', '—')} "
                      f"({row['reward'].get('value', 0)}) | {row['points']} |")
     lines.append("")

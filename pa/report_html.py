@@ -242,7 +242,7 @@ def access_block(model) -> str:
   <div class="kpi"><div class="n" style="color:{_chance_colour(h['entry_probability'])}">{_pct(h['entry_probability'])}</div><div class="l">chance of entry</div></div>
   <div class="kpi"><div class="n" style="color:{_chance_colour((clean or {}).get('undetected', 0))}">{_pct((clean or {}).get('undetected', 0))}</div><div class="l">entry unseen</div></div>
   <div class="kpi"><div class="n">{_money((cheap or {}).get('usd'))}</div><div class="l">cheapest route</div></div>
-  <div class="kpi"><div class="n">{esc((rich or {}).get('reward', {}).get('tier', '—'))}</div><div class="l">richest prize</div></div>
+  <div class="kpi"><div class="n" style="font-size:15px;line-height:1.25">{esc((rich or {}).get('reward', {}).get('tier', '—'))}</div><div class="l">richest prize</div></div>
   <div class="kpi"><div class="n">{best.get('attempts', '—')}</div><div class="l">expected attempts</div></div>
 </div>
 <p>{esc(point.get('title') and 'Most likely point of entry: ' + point.get('title') + '.')}
